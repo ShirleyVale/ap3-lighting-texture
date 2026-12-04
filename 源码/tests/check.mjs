@@ -31,6 +31,9 @@ for (const obj of AP3_CONFIG.objects) {
 // 至少一个物体使用普通纹理，一个物体使用环境反射
 assert.ok(AP3_CONFIG.objects.some(o => o.material.useTexture === 1), '存在位图纹理物体');
 assert.ok(AP3_CONFIG.objects.some(o => o.material.reflectivity > 0.5), '存在高反射环境贴图物体');
+// 选做扩展：凹凸贴图物体、透明混合物体
+assert.ok(AP3_CONFIG.objects.some(o => o.material.useBump === 1), '存在凹凸贴图物体');
+assert.ok(AP3_CONFIG.objects.some(o => o.material.alpha < 0.99), '存在透明混合物体');
 
 // 几何体数据完整：位置 / 法线 / UV / 索引
 const cube = AP3_GEOMETRY.cube();

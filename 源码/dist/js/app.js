@@ -1,4 +1,4 @@
-/* AP3 · 光照与纹理场景 —— 主程序：Phong 着色、纹理、环境贴图、阴影贴图、颜色编码拾取 */
+/* AP3 · 光照与纹理场景 —— 主程序：Phong/Blinn-Phong、纹理、凹凸贴图、环境贴图、阴影贴图、颜色编码拾取、透明混合 */
 (function (global) {
   'use strict';
 
@@ -43,9 +43,13 @@
   uniform float uShininess;
   uniform sampler2D uTexture;
   uniform float uUseTexture;
+  uniform sampler2D uBumpMap;
+  uniform float uUseBump;
   uniform float uReflectivity;
   uniform samplerCube uEnvMap;
   uniform vec3 uEmissive;
+  uniform float uAlpha;
+  uniform float uUseBlinn;
 
   uniform float uUseAmbient;
   uniform float uUseDiffuse;
@@ -77,6 +81,17 @@
     return shadow / 9.0;
   }
 
+  vec3 perturbNormal(vec3 N) {
+    if (uUseBump < 0.5) return N;
+    vec3 map = texture(uBumpMap, vTexCoord).rgb * 2.0 - 1.0;
+    map.xy *= 0.4;
+    vec3 T = cross(N, vec3(0.0, 1.0, 0.0));
+    if (length(T) < 1e-4) T = cross(N, vec3(1.0, 0.0, 0.0));
+    T = normalize(T);
+    vec3 B = normalize(cross(N, T));
+    return normalize(T * map.x + B * map.y + N * map.z);
+  }
+
   vec3 shadeOneLight(vec3 L, vec3 lightColor, float intensity,
                      vec3 N, vec3 V, vec3 albedo, float shadow) {
     vec3 diff = vec3(0.0);
@@ -84,8 +99,14 @@
     float ndl = max(dot(N, L), 0.0);
     if (uUseDiffuse > 0.5) diff = albedo * ndl * lightColor * intensity;
     if (uUseSpecular > 0.5) {
-      vec3 R = reflect(-L, N);
-      float specPow = pow(max(dot(R, V), 0.0), uShininess);
+      float specPow;
+      if (uUseBlinn > 0.5) {
+        vec3 H = normalize(L + V);
+        specPow = pow(max(dot(N, H), 0.0), uShininess);
+      } else {
+        vec3 R = reflect(-L, N);
+        specPow = pow(max(dot(R, V), 0.0), uShininess);
+      }
       spec = uSpecular * specPow * lightColor * intensity;
     }
     return (diff + spec) * shadow;
@@ -93,6 +114,7 @@
 
   void main() {
     vec3 N = normalize(vNormal);
+    N = perturbNormal(N);
     vec3 V = normalize(uCamPos - vWorldPos);
     vec3 texColor = texture(uTexture, vTexCoord).rgb;
     vec3 albedo = mix(uDiffuse, texColor, uUseTexture);
@@ -112,7 +134,7 @@
     vec3 envColor = texture(uEnvMap, reflect(-V, N)).rgb;
     vec3 lit = ambient + dirContrib + pointContrib;
     vec3 color = mix(lit, envColor, uReflectivity) + uEmissive;
-    outColor = vec4(color, 1.0);
+    outColor = vec4(color, uAlpha);
   }`;
 
   const PICK_VS = `#version 300 es
@@ -148,7 +170,10 @@
       specular: mat.specular.slice(),
       shininess: mat.shininess,
       useTexture: mat.useTexture,
-      reflectivity: mat.reflectivity
+      textureKind: mat.textureKind || 'none',
+      useBump: mat.useBump,
+      reflectivity: mat.reflectivity,
+      alpha: mat.alpha
     };
   }
 
@@ -186,6 +211,7 @@
     useAmbient: true,
     useDiffuse: true,
     useSpecular: true,
+    useBlinn: false,
     ambientIntensity: config.ambient.intensity,
     dirIntensity: config.lights.dir.intensity,
     pointIntensity: config.lights.point.intensity,
@@ -204,6 +230,7 @@
     state.useDiffuse = shot === 'diffuse' || shot === 'all';
     state.useSpecular = shot === 'specular' || shot === 'all';
   }
+  if (params.get('blinn') === '1') state.useBlinn = true;
 
   // ---------------------------------------------------------------- 着色器程序
 
@@ -266,11 +293,10 @@
 
   // ---------------------------------------------------------------- 纹理
 
-  function loadWoodTexture() {
+  function uploadCanvasTexture(canvas, flipY) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    const canvas = AP3_TEXTURES.makeWoodCanvas();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipY);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -280,6 +306,10 @@
     gl.generateMipmap(gl.TEXTURE_2D);
     return tex;
   }
+
+  const woodTexture = uploadCanvasTexture(AP3_TEXTURES.makeWoodCanvas(), true);
+  const checkerTexture = uploadCanvasTexture(AP3_TEXTURES.makeCheckerCanvas(), true);
+  const bumpTexture = uploadCanvasTexture(AP3_TEXTURES.makeBrickNormalCanvas(), true);
 
   function loadEnvironmentCubemap() {
     const tex = gl.createTexture();
@@ -297,8 +327,13 @@
     return tex;
   }
 
-  const woodTexture = loadWoodTexture();
   const envCubemap = loadEnvironmentCubemap();
+
+  function textureFor(kind) {
+    if (kind === 'wood') return woodTexture;
+    if (kind === 'checker') return checkerTexture;
+    return null;
+  }
 
   // ---------------------------------------------------------------- 阴影贴图 FBO
 
@@ -411,6 +446,30 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  function applyMaterial(phongSet, obj, view) {
+    const m = obj.material;
+    const U = phongSet.uniforms;
+    const selected = obj.id != null && obj.id === state.selectedId;
+    gl.uniform3fv(U.uAmbient, m.ambient);
+    gl.uniform3fv(U.uDiffuse, m.diffuse);
+    gl.uniform3fv(U.uSpecular, m.specular);
+    gl.uniform1f(U.uShininess, m.shininess);
+    gl.uniform1f(U.uUseTexture, m.useTexture);
+    gl.uniform1f(U.uUseBump, m.useBump);
+    gl.uniform1f(U.uReflectivity, m.reflectivity);
+    gl.uniform1f(U.uAlpha, m.alpha);
+    gl.uniform3fv(U.uEmissive, selected ? [0.85, 0.72, 0.12] : [0, 0, 0]);
+
+    gl.activeTexture(gl.TEXTURE0);
+    const tex = textureFor(m.textureKind);
+    gl.bindTexture(gl.TEXTURE_2D, tex || woodTexture);
+    gl.uniform1i(U.uTexture, 0);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, bumpTexture);
+    gl.uniform1i(U.uBumpMap, 3);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   function renderMain(view, proj, eye) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     WebGLUtils.resizeCanvasToDisplaySize(canvas);
@@ -436,6 +495,7 @@
     gl.uniform1f(U.uUseAmbient, state.useAmbient ? 1 : 0);
     gl.uniform1f(U.uUseDiffuse, state.useDiffuse ? 1 : 0);
     gl.uniform1f(U.uUseSpecular, state.useSpecular ? 1 : 0);
+    gl.uniform1f(U.uUseBlinn, state.useBlinn ? 1 : 0);
     gl.uniform1f(U.uAmbientIntensity, state.ambientIntensity);
 
     const { lightMVP } = lightMatrices();
@@ -443,9 +503,6 @@
     gl.uniform1f(U.uBias, state.shadow.bias);
     gl.uniform1f(U.uShadowEnabled, state.shadow.enabled ? 1 : 0);
 
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, woodTexture);
-    gl.uniform1i(U.uTexture, 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, envCubemap);
     gl.uniform1i(U.uEnvMap, 1);
@@ -455,18 +512,36 @@
     gl.activeTexture(gl.TEXTURE0);
 
     const renderables = [state.ground, ...state.objects];
+    const opaque = [];
+    const transparent = [];
     for (const obj of renderables) {
-      const m = obj.material;
-      const selected = obj.id != null && obj.id === state.selectedId;
-      gl.uniform3fv(U.uAmbient, m.ambient);
-      gl.uniform3fv(U.uDiffuse, m.diffuse);
-      gl.uniform3fv(U.uSpecular, m.specular);
-      gl.uniform1f(U.uShininess, m.shininess);
-      gl.uniform1f(U.uUseTexture, m.useTexture);
-      gl.uniform1f(U.uReflectivity, m.reflectivity);
-      gl.uniform3fv(U.uEmissive, selected ? [0.85, 0.72, 0.12] : [0, 0, 0]);
+      if (obj.material.alpha < 0.99) transparent.push(obj);
+      else opaque.push(obj);
+    }
+
+    // 不透明物体：关闭混合，写深度
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    for (const obj of opaque) {
+      applyMaterial(phong, obj, view);
       drawObject(phong, obj, view, proj);
     }
+
+    // 透明物体：按距相机由远到近排序，开启混合，关闭深度写入
+    transparent.sort((a, b) => {
+      const da = (a.position[0] - eye[0]) ** 2 + (a.position[1] - eye[1]) ** 2 + (a.position[2] - eye[2]) ** 2;
+      const db = (b.position[0] - eye[0]) ** 2 + (b.position[1] - eye[1]) ** 2 + (b.position[2] - eye[2]) ** 2;
+      return db - da;
+    });
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    for (const obj of transparent) {
+      applyMaterial(phong, obj, view);
+      drawObject(phong, obj, view, proj);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   }
 
   function frame() {
@@ -508,7 +583,6 @@
     gl.uniformMatrix4fv(pick.uniforms.uView, false, view);
     gl.uniformMatrix4fv(pick.uniforms.uProjection, false, proj);
 
-    // 地面不参与拾取，输出黑色
     drawObject(pick, state.ground, view, proj, { pickColor: [0, 0, 0] });
     for (const obj of state.objects) {
       drawObject(pick, obj, view, proj, { pickColor: [obj.id / 255, 0, 0] });
@@ -543,7 +617,7 @@
     return state.objects.find(o => o.id === state.selectedId) || null;
   }
 
-  function bindRange(id, getter, setter, fmt) {
+  function bindRange(id, setter, fmt) {
     const el = $(id);
     el.addEventListener('input', () => {
       setter(Number(el.value));
@@ -555,55 +629,49 @@
     $('ambient-toggle').checked = state.useAmbient;
     $('diffuse-toggle').checked = state.useDiffuse;
     $('specular-toggle').checked = state.useSpecular;
+    $('blinn-toggle').checked = state.useBlinn;
 
     $('ambient-toggle').addEventListener('change', e => { state.useAmbient = e.target.checked; });
     $('diffuse-toggle').addEventListener('change', e => { state.useDiffuse = e.target.checked; });
     $('specular-toggle').addEventListener('change', e => { state.useSpecular = e.target.checked; });
+    $('blinn-toggle').addEventListener('change', e => { state.useBlinn = e.target.checked; });
 
     $('ambient-intensity').value = state.ambientIntensity;
     $('ambient-intensity-value').textContent = state.ambientIntensity.toFixed(2);
-    bindRange('ambient-intensity', v => state.ambientIntensity,
-      v => { state.ambientIntensity = v; }, v => v.toFixed(2));
+    bindRange('ambient-intensity', v => { state.ambientIntensity = v; }, v => v.toFixed(2));
 
     $('dir-intensity').value = state.dirIntensity;
     $('dir-intensity-value').textContent = state.dirIntensity.toFixed(2);
-    bindRange('dir-intensity', v => state.dirIntensity,
-      v => { state.dirIntensity = v; }, v => v.toFixed(2));
+    bindRange('dir-intensity', v => { state.dirIntensity = v; }, v => v.toFixed(2));
 
     $('point-intensity').value = state.pointIntensity;
     $('point-intensity-value').textContent = state.pointIntensity.toFixed(2);
-    bindRange('point-intensity', v => state.pointIntensity,
-      v => { state.pointIntensity = v; }, v => v.toFixed(2));
+    bindRange('point-intensity', v => { state.pointIntensity = v; }, v => v.toFixed(2));
 
     $('shadow-enable').checked = state.shadow.enabled;
     $('shadow-enable').addEventListener('change', e => { state.shadow.enabled = e.target.checked; });
 
     $('shadow-bias').value = state.shadow.bias;
     $('shadow-bias-value').textContent = state.shadow.bias.toFixed(4);
-    bindRange('shadow-bias', v => state.shadow.bias,
-      v => { state.shadow.bias = v; }, v => v.toFixed(4));
+    bindRange('shadow-bias', v => { state.shadow.bias = v; }, v => v.toFixed(4));
 
     $('shadow-size').value = state.shadow.orthoSize;
     $('shadow-size-value').textContent = state.shadow.orthoSize.toFixed(1);
-    bindRange('shadow-size', v => state.shadow.orthoSize,
-      v => { state.shadow.orthoSize = v; }, v => v.toFixed(1));
+    bindRange('shadow-size', v => { state.shadow.orthoSize = v; }, v => v.toFixed(1));
 
     $('shadow-near').value = state.shadow.near;
     $('shadow-near-value').textContent = state.shadow.near.toFixed(1);
-    bindRange('shadow-near', v => state.shadow.near,
-      v => { state.shadow.near = v; }, v => v.toFixed(1));
+    bindRange('shadow-near', v => { state.shadow.near = v; }, v => v.toFixed(1));
 
     $('shadow-far').value = state.shadow.far;
     $('shadow-far-value').textContent = state.shadow.far.toFixed(1);
-    bindRange('shadow-far', v => state.shadow.far,
-      v => { state.shadow.far = v; }, v => v.toFixed(1));
+    bindRange('shadow-far', v => { state.shadow.far = v; }, v => v.toFixed(1));
 
     $('reset-camera').addEventListener('click', () => {
       trackball.reset();
       radius = config.camera.radius;
     });
 
-    // 选中物体材质控件
     $('mat-ambient').addEventListener('input', e => {
       const o = selectedObject(); if (o) o.material.ambient = hexToRgb(e.target.value);
     });
@@ -627,6 +695,13 @@
         $('mat-reflectivity-value').textContent = Number(e.target.value).toFixed(2);
       }
     });
+    $('mat-alpha').addEventListener('input', e => {
+      const o = selectedObject();
+      if (o) {
+        o.material.alpha = Number(e.target.value);
+        $('mat-alpha-value').textContent = Number(e.target.value).toFixed(2);
+      }
+    });
   }
 
   function refreshPanel() {
@@ -646,7 +721,10 @@
     $('mat-shininess-value').textContent = o.material.shininess;
     $('mat-reflectivity').value = o.material.reflectivity;
     $('mat-reflectivity-value').textContent = o.material.reflectivity.toFixed(2);
+    $('mat-alpha').value = o.material.alpha;
+    $('mat-alpha-value').textContent = o.material.alpha.toFixed(2);
     $('mat-reflectivity-row').style.display = o.material.reflectivity > 0 || o.geometry === 'sphere' ? '' : 'none';
+    $('mat-alpha-row').style.display = o.material.alpha < 0.99 ? '' : 'none';
   }
 
   initPanel();

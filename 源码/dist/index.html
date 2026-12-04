@@ -19,6 +19,7 @@
       <label><input type="checkbox" id="ambient-toggle"> 环境光分量</label>
       <label><input type="checkbox" id="diffuse-toggle"> 漫反射分量</label>
       <label><input type="checkbox" id="specular-toggle"> 镜面反射分量</label>
+      <label><input type="checkbox" id="blinn-toggle"> Blinn–Phong 半程向量高光</label>
       <div class="row">
         <span>环境光强度</span>
         <input type="range" id="ambient-intensity" min="0" max="1" step="0.01">
@@ -89,6 +90,11 @@
         <span>反射率</span>
         <input type="range" id="mat-reflectivity" min="0" max="1" step="0.01">
         <span class="value" id="mat-reflectivity-value"></span>
+      </div>
+      <div class="row" id="mat-alpha-row">
+        <span>不透明度</span>
+        <input type="range" id="mat-alpha" min="0.05" max="1" step="0.01">
+        <span class="value" id="mat-alpha-value"></span>
       </div>
     </section>
 
