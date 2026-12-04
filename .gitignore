@@ -1,0 +1,7 @@
+# 本地课程提交压缩包（GitHub 已提供完整源码）
+AP3-Lighting-Texture-source.zip
+
+# 本地系统与编辑器文件
+.DS_Store
+Thumbs.db
+.vscode/

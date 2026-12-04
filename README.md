@@ -1,0 +1,151 @@
+# AP3 · 光照与纹理场景
+
+曹玥雯 · 软件241 · 2406100102
+
+本项目由曹玥雯独立完成，代码仓库不包含共同作者署名。
+
+原生 WebGL 2.0 实现的光照与纹理场景：手写 Phong 着色器（环境 / 漫反射 / 镜面三分量独立开关与调参）、Canvas 程序化木纹位图纹理、立方体环境贴图反射、阴影贴图（两遍渲染 + PCF）、颜色编码拾取与"选中即调参"。
+
+## 运行
+
+公网地址：[https://shirleyvale.github.io/ap3-lighting-texture/](https://shirleyvale.github.io/ap3-lighting-texture/)
+
+本地运行无需安装依赖。在 `源码/` 目录执行：
+
+```powershell
+node scripts/serve.mjs dist 4183
+```
+
+然后浏览器打开 `http://127.0.0.1:4183/index.html`。
+
+## 场景与光源
+
+- **物体（6 个可拾取 + 地面）**：木纹木箱（位图纹理）、反射球（立方体环境贴图）、哑光红球、蓝色立方体、绿色圆柱、黄色小球，以及接收阴影的地面。
+- **方向光**：白色平行光，承担阴影投射；**点光源**：暖色点光，带距离衰减，不投射阴影。
+
+## 交互操作说明
+
+- **鼠标拖拽**：环绕场景旋转视角；**滚轮**：拉近 / 拉远。
+- **单击物体**：颜色编码拾取。被选中物体以暖色发光高亮，右侧"选中物体材质"面板自动切换为该物体的环境色、漫反射色、镜面色、高光指数与反射率，拖动控件即可实时改该物体的材质。
+- **拖拽超过 5 像素**判定为视角旋转，不触发拾取；点击空白处取消选中。
+- **参数面板**：
+  - Phong 三分量勾选框：环境光 / 漫反射 / 镜面反射各自独立开关；环境光强度滑条。
+  - 方向光强度、点光源强度滑条。
+  - 阴影开关；阴影偏移 bias、阴影正交范围、近 / 远裁剪面滑条（可观察漏光与锯齿变化）。
+  - "重置视角"按钮恢复默认相机。
+
+## Phong 三分量对比
+
+四张截图同一相机、同一组场景参数，只切换三分量开关：
+
+| 只开环境光 | 只开漫反射 |
+|---|---|
+| ![只开环境光](源码/screenshots/01-ambient-only.png) | ![只开漫反射](源码/screenshots/02-diffuse-only.png) |
+
+| 只开镜面反射 | 三分量全开 |
+|---|---|
+| ![只开镜面反射](源码/screenshots/03-specular-only.png) | ![三分量全开](源码/screenshots/04-all-on.png) |
+
+- **环境光**：`Ka · albedo · 环境光强度`，与入射方向无关，只提供平坦的基础亮度，没有明暗面和高光。
+- **漫反射**：`Kd · max(N·L, 0) · 光强`，按表面法线与光线夹角衰减，呈现明确的受光面 / 背光面与投影。
+- **镜面反射**：`Ks · max(R·V, 0)^shininess · 光强`，只在反射方向靠近视线处出现高光斑；只开镜面时大部分表面为黑，仅残留高光与反射球的环境反射。
+- 反射球的环境贴图反射是视线相关的采样结果，不经过 Phong 三分量加权，因此在只开镜面的图中仍然可见。
+
+## 普通纹理与 UV 数据流
+
+木纹木箱使用 `js/textures.js` 中 Canvas 程序化生成的 256×256 位图，经 `gl.texImage2D` 上传为 `TEXTURE_2D`；立方体六个面各自映射到一个 `[0,1]×[0,1]` 的 UV 正方形：
+
+```text
+            +y (顶面)
+   -x (左面)  +z (前面)  +x (右面)  -z (背面)
+            -y (底面)
+```
+
+数据流如下：
+
+```text
+几何体数据 (geometry.js)
+  ├─ position ─► VBO ─► aPosition ─► 模型/视图/投影变换 ─► gl_Position
+  ├─ normal  ─► VBO ─► aNormal    ─► uNormalMatrix        ─► vNormal
+  └─ uv(u,v) ─► VBO ─► aTexCoord ─► 光栅化插值            ─► vTexCoord
+                                                                  │
+                                                                  ▼
+                                    uTexture（texImage2D 上传的木纹位图）
+                                                                  │
+                                                                  ▼
+                                       texture(uTexture, vTexCoord).rgb
+                                                                  │
+                                       mix(uDiffuse, texColor, uUseTexture)
+                                                                  ▼
+                                                           片元 albedo
+```
+
+- UV 作为顶点属性随顶点进入 VBO，顶点着色器原样传给片元着色器，光栅化时在三角形内部双线性插值。
+- 片元着色器用插值后的 `vTexCoord` 采样纹理，得到纹素颜色；再与材质漫反射色按 `uUseTexture` 混合作为 albedo，参与后续 Phong 计算。
+- 木纹位图上传前开启 `UNPACK_FLIP_Y_WEBGL`：图片像素行从左上角开始，而纹理坐标原点在左下角，不翻转会上下颠倒。
+
+## 立方体环境贴图
+
+反射球绑定一张六面立方体纹理（`TEXTURE_CUBE_MAP`，六面同样由 Canvas 程序化生成：蓝天 / 地面与红、绿、黄、蓝参考板）。片元着色器由视线方向与法线计算反射向量 `reflect(-V, N)`，直接采样对应立方体面，再按反射率 `uReflectivity` 与光照结果混合。反射不依赖光源方向，只随视线与表面法线变化。
+
+## 阴影贴图：两遍渲染原理
+
+**第一遍 · 深度通道（光源视角）**
+
+1. 以方向光位置为视点构造观察矩阵 `lookAt(lightPos, 原点, 上方向)`，配合正交投影得到 `uLightMVP`。
+2. 绑定阴影帧缓冲 FBO：颜色输出关闭（`drawBuffers(NONE)`），只挂载一张 `DEPTH_COMPONENT24` 深度纹理。
+3. 用深度着色器把整个场景从光源方向渲染一遍，片元深度写入深度纹理（阴影贴图），不写颜色。
+
+**第二遍 · 主渲染（相机视角）**
+
+1. 正常从相机渲染场景。片元世界坐标经同一个 `uLightMVP` 变换到光源裁剪空间，透视除法后映射回 `[0,1]` 采样阴影贴图，得到该光线方向上最近的可见深度。
+2. 比较"当前片元深度 − bias"与贴图深度：当前片元更远则落在阴影中；`bias` 用于缓解深度精度不足导致的条纹漏光。
+3. 采样时在纹素邻域做 3×3 PCF 平均，柔化阴影边缘锯齿。
+
+面板可调参数：阴影开关、bias、正交裁剪范围、近 / 远裁剪面。范围过小会裁丢物体，近远面设置不当会丢失深度精度，bias 过小出现条纹漏光、过大则阴影"漂浮"。
+
+## 拾取实现
+
+- **颜色编码**：每个可拾取物体分配整数 `id`，拾取着色器把 `(id/255, 0, 0)` 作为平面颜色写离屏 RGBA 帧缓冲；地面写黑色（id = 0）。
+- **取色还原**：单击时离屏渲染一遍场景，`readPixels` 读回点击位置像素，R 通道还原物体 id。
+- **高亮与联动**：选中物体片元叠加暖色 `uEmissive` 发光；材质面板读取该物体的 `ambient / diffuse / specular / shininess / reflectivity`，控件输入直接写回对应材质。
+
+## 文件结构
+
+```text
+源码/
+  dist/
+    Common/
+      MV.js              矩阵、观察与投影函数（教材 MV.js 风格）
+      initShaders.js     着色器编译 / 链接
+      webgl-utils.js      WebGL 2.0 上下文与画布缩放
+    js/
+      config.js          场景物体、光源、阴影与材质集中配置
+      geometry.js        平面 / 立方体 / 球 / 圆柱几何体（位置、法线、UV、索引）
+      textures.js        木纹位图与立方体环境贴图六面（Canvas 程序化生成）
+      trackball.js       四元数虚拟轨迹球
+      app.js             着色器、渲染两遍、纹理、阴影贴图、拾取与 UI 联动
+    index.html
+    style.css
+  screenshots/           四张三分量对比截图
+  scripts/
+    serve.mjs             零依赖静态服务器
+    render-screenshots.ps1 对比截图复现脚本
+  tests/check.mjs        场景 / 光源 / 材质 / 几何体自动检查
+index.html               GitHub Pages 入口（跳转 源码/dist/）
+```
+
+## 自检
+
+```powershell
+node tests/check.mjs
+node --check dist/js/app.js
+```
+
+预期输出：`AP3 scene, lights, material and geometry checks: PASS`。
+
+## 代码与素材来源
+
+- 实现思路依据课程教材 Angel & Shreiner, *Interactive Computer Graphics*, 8th ed. 第 6–8 章（Phong 模型、纹理映射、环境反射、阴影贴图）。
+- `Common/` 为本项目按教材 API 风格实现的最小工具集；其余 JavaScript、着色器、轨迹球、纹理与演示脚本均为本项目代码。
+- 木纹位图与环境贴图六面均由 Canvas 代码程序化生成，未依赖网络外链素材。

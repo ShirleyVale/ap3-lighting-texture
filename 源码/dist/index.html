@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AP3 · 光照与纹理场景</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl-canvas"></canvas>
+  </div>
+
+  <aside id="panel">
+    <h1>AP3 · 光照与纹理</h1>
+
+    <section>
+      <h2>Phong 三分量</h2>
+      <label><input type="checkbox" id="ambient-toggle"> 环境光分量</label>
+      <label><input type="checkbox" id="diffuse-toggle"> 漫反射分量</label>
+      <label><input type="checkbox" id="specular-toggle"> 镜面反射分量</label>
+      <div class="row">
+        <span>环境光强度</span>
+        <input type="range" id="ambient-intensity" min="0" max="1" step="0.01">
+        <span class="value" id="ambient-intensity-value"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>光源</h2>
+      <div class="row">
+        <span>方向光强度</span>
+        <input type="range" id="dir-intensity" min="0" max="2" step="0.05">
+        <span class="value" id="dir-intensity-value"></span>
+      </div>
+      <div class="row">
+        <span>点光源强度</span>
+        <input type="range" id="point-intensity" min="0" max="2" step="0.05">
+        <span class="value" id="point-intensity-value"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>阴影贴图</h2>
+      <label><input type="checkbox" id="shadow-enable"> 启用阴影</label>
+      <div class="row">
+        <span>阴影偏移 bias</span>
+        <input type="range" id="shadow-bias" min="0" max="0.01" step="0.0002">
+        <span class="value" id="shadow-bias-value"></span>
+      </div>
+      <div class="row">
+        <span>阴影正交范围</span>
+        <input type="range" id="shadow-size" min="2" max="10" step="0.1">
+        <span class="value" id="shadow-size-value"></span>
+      </div>
+      <div class="row">
+        <span>阴影近裁剪面</span>
+        <input type="range" id="shadow-near" min="0.1" max="5" step="0.1">
+        <span class="value" id="shadow-near-value"></span>
+      </div>
+      <div class="row">
+        <span>阴影远裁剪面</span>
+        <input type="range" id="shadow-far" min="5" max="30" step="0.5">
+        <span class="value" id="shadow-far-value"></span>
+      </div>
+    </section>
+
+    <section id="material-panel" class="disabled">
+      <h2>选中物体材质</h2>
+      <p id="selected-name">未选中（点击场景中的物体）</p>
+      <div class="row">
+        <span>环境色</span>
+        <input type="color" id="mat-ambient">
+      </div>
+      <div class="row">
+        <span>漫反射色</span>
+        <input type="color" id="mat-diffuse">
+      </div>
+      <div class="row">
+        <span>镜面色</span>
+        <input type="color" id="mat-specular">
+      </div>
+      <div class="row">
+        <span>高光指数</span>
+        <input type="range" id="mat-shininess" min="1" max="128" step="1">
+        <span class="value" id="mat-shininess-value"></span>
+      </div>
+      <div class="row" id="mat-reflectivity-row">
+        <span>反射率</span>
+        <input type="range" id="mat-reflectivity" min="0" max="1" step="0.01">
+        <span class="value" id="mat-reflectivity-value"></span>
+      </div>
+    </section>
+
+    <section>
+      <button id="reset-camera">重置视角</button>
+      <p class="hint">鼠标拖拽旋转视角，滚轮缩放；单击物体拾取并调节其材质。</p>
+    </section>
+  </aside>
+
+  <script src="Common/MV.js"></script>
+  <script src="Common/initShaders.js"></script>
+  <script src="Common/webgl-utils.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/geometry.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/trackball.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
