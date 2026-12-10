@@ -45,3 +45,16 @@ button:hover { background: #4a80e8; }
 /* 截图模式：隐藏面板，只保留画布 */
 body.shot #panel { display: none; }
 body.shot #stage { flex: 1; }
+
+#stage { min-width: 0; min-height: 0; }
+#gl-canvas { touch-action: none; }
+.row label { width: 84px; flex: 0 0 84px; margin: 0; font-size: inherit; }
+.comparison-labels { display: none; position: absolute; inset: 0; pointer-events: none; }
+#stage.compare .comparison-labels { display: grid; grid-template-columns: repeat(2, 1fr); }
+.comparison-labels span { padding: 14px; align-self: stretch; }
+.comparison-labels span + span { border-left: 1px solid #6d7786; }
+@media (max-width: 720px) {
+  body { flex-direction: column; }
+  #stage { flex: 1 1 55%; }
+  #panel { width: 100%; flex: 0 1 45%; border-left: 0; border-top: 1px solid #2c313b; }
+}

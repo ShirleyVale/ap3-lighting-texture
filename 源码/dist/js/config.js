@@ -39,7 +39,20 @@
       far: 18.0
     },
 
-    // 场景物体；ground 单独在 app 中声明，不可拾取
+    courtyard: [
+      { position: [0, 0.65, -4.4], scale: [9.6, 1.3, 0.28] },
+      { position: [0, 1.34, -4.4], scale: [9.8, 0.12, 0.40] },
+      { position: [-4.7, 0.44, -3.05], scale: [0.28, 0.88, 2.6] },
+      { position: [4.7, 0.44, -3.05], scale: [0.28, 0.88, 2.6] }
+    ],
+    wallMaterial: {
+      ambient: [0.28, 0.27, 0.25],
+      diffuse: [0.39, 0.42, 0.46],
+      specular: [0.04, 0.04, 0.04],
+      shininess: 12, useTexture: 0, useBump: 0, reflectivity: 0, alpha: 1
+    },
+
+    // 可交互的展品
     objects: [
       {
         id: 1,
@@ -174,12 +187,12 @@
         geometry: 'cube',
         position: [-0.75, 0.28, 2.3],
         scale: [0.56, 0.56, 0.56],
-        rotation: [0, -12, 0],
+        rotation: [0, 12, 0],
         material: {
-          ambient: [0.32, 0.26, 0.24],
-          diffuse: [0.72, 0.55, 0.48],
-          specular: [0.25, 0.22, 0.2],
-          shininess: 20,
+          ambient: [0.22, 0.20, 0.18],
+          diffuse: [0.62, 0.55, 0.45],
+          specular: [0.2, 0.2, 0.2],
+          shininess: 16,
           useTexture: 0,
           useBump: 1,
           reflectivity: 0.0,

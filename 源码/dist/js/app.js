@@ -4,162 +4,7 @@
 
   // ---------------------------------------------------------------- 着色器
 
-  const PHONG_VS = `#version 300 es
-  layout(location=0) in vec3 aPosition;
-  layout(location=1) in vec3 aNormal;
-  layout(location=2) in vec2 aTexCoord;
-  uniform mat4 uModel;
-  uniform mat4 uView;
-  uniform mat4 uProjection;
-  uniform mat3 uNormalMatrix;
-  out vec3 vWorldPos;
-  out vec3 vNormal;
-  out vec2 vTexCoord;
-  void main() {
-    vec4 world = uModel * vec4(aPosition, 1.0);
-    vWorldPos = world.xyz;
-    vNormal = normalize(uNormalMatrix * aNormal);
-    vTexCoord = aTexCoord;
-    gl_Position = uProjection * uView * world;
-  }`;
-
-  const PHONG_FS = `#version 300 es
-  precision highp float;
-  in vec3 vWorldPos;
-  in vec3 vNormal;
-  in vec2 vTexCoord;
-
-  uniform vec3 uCamPos;
-  uniform vec3 uDirDir;
-  uniform vec3 uDirColor;
-  uniform float uDirIntensity;
-  uniform vec3 uPointPos;
-  uniform vec3 uPointColor;
-  uniform float uPointIntensity;
-
-  uniform vec3 uAmbient;
-  uniform vec3 uDiffuse;
-  uniform vec3 uSpecular;
-  uniform float uShininess;
-  uniform sampler2D uTexture;
-  uniform float uUseTexture;
-  uniform sampler2D uBumpMap;
-  uniform float uUseBump;
-  uniform float uReflectivity;
-  uniform samplerCube uEnvMap;
-  uniform vec3 uEmissive;
-  uniform float uAlpha;
-  uniform float uUseBlinn;
-
-  uniform float uUseAmbient;
-  uniform float uUseDiffuse;
-  uniform float uUseSpecular;
-  uniform float uAmbientIntensity;
-
-  uniform sampler2D uShadowMap;
-  uniform mat4 uLightMVP;
-  uniform float uBias;
-  uniform float uShadowEnabled;
-
-  out vec4 outColor;
-
-  float shadowFactor(vec3 worldPos) {
-    if (uShadowEnabled < 0.5) return 1.0;
-    vec4 lp = uLightMVP * vec4(worldPos, 1.0);
-    vec3 proj = lp.xyz / lp.w;
-    proj = proj * 0.5 + 0.5;
-    if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z > 1.0) return 1.0;
-    float bias = uBias;
-    float shadow = 0.0;
-    vec2 texel = 1.0 / vec2(textureSize(uShadowMap, 0));
-    for (int x = -1; x <= 1; x++) {
-      for (int y = -1; y <= 1; y++) {
-        float closest = texture(uShadowMap, proj.xy + vec2(x, y) * texel).r;
-        shadow += proj.z - bias > closest ? 0.0 : 1.0;
-      }
-    }
-    return shadow / 9.0;
-  }
-
-  vec3 perturbNormal(vec3 N) {
-    if (uUseBump < 0.5) return N;
-    vec3 map = texture(uBumpMap, vTexCoord).rgb * 2.0 - 1.0;
-    map.xy *= 0.4;
-    vec3 T = cross(N, vec3(0.0, 1.0, 0.0));
-    if (length(T) < 1e-4) T = cross(N, vec3(1.0, 0.0, 0.0));
-    T = normalize(T);
-    vec3 B = normalize(cross(N, T));
-    return normalize(T * map.x + B * map.y + N * map.z);
-  }
-
-  vec3 shadeOneLight(vec3 L, vec3 lightColor, float intensity,
-                     vec3 N, vec3 V, vec3 albedo, float shadow) {
-    vec3 diff = vec3(0.0);
-    vec3 spec = vec3(0.0);
-    float ndl = max(dot(N, L), 0.0);
-    if (uUseDiffuse > 0.5) diff = albedo * ndl * lightColor * intensity;
-    if (uUseSpecular > 0.5) {
-      float specPow;
-      if (uUseBlinn > 0.5) {
-        vec3 H = normalize(L + V);
-        specPow = pow(max(dot(N, H), 0.0), uShininess);
-      } else {
-        vec3 R = reflect(-L, N);
-        specPow = pow(max(dot(R, V), 0.0), uShininess);
-      }
-      spec = uSpecular * specPow * lightColor * intensity;
-    }
-    return (diff + spec) * shadow;
-  }
-
-  void main() {
-    vec3 N = normalize(vNormal);
-    N = perturbNormal(N);
-    vec3 V = normalize(uCamPos - vWorldPos);
-    vec3 texColor = texture(uTexture, vTexCoord).rgb;
-    vec3 albedo = mix(uDiffuse, texColor, uUseTexture);
-
-    vec3 ambient = vec3(0.0);
-    if (uUseAmbient > 0.5) ambient = uAmbient * albedo * uAmbientIntensity;
-
-    vec3 Ld = normalize(uDirDir);
-    vec3 dirContrib = shadeOneLight(Ld, uDirColor, uDirIntensity, N, V, albedo, shadowFactor(vWorldPos));
-
-    vec3 toPoint = uPointPos - vWorldPos;
-    float dist = length(toPoint);
-    vec3 Lp = toPoint / max(dist, 1e-4);
-    float atten = 1.0 / (1.0 + 0.08 * dist * dist);
-    vec3 pointContrib = shadeOneLight(Lp, uPointColor, uPointIntensity * atten, N, V, albedo, 1.0);
-
-    vec3 envColor = texture(uEnvMap, reflect(-V, N)).rgb;
-    vec3 lit = ambient + dirContrib + pointContrib;
-    vec3 color = mix(lit, envColor, uReflectivity) + uEmissive;
-    outColor = vec4(color, uAlpha);
-  }`;
-
-  const PICK_VS = `#version 300 es
-  layout(location=0) in vec3 aPosition;
-  uniform mat4 uModel;
-  uniform mat4 uView;
-  uniform mat4 uProjection;
-  void main() {
-    gl_Position = uProjection * uView * uModel * vec4(aPosition, 1.0);
-  }`;
-
-  const PICK_FS = `#version 300 es
-  precision highp float;
-  uniform vec3 uPickColor;
-  out vec4 outColor;
-  void main() { outColor = vec4(uPickColor, 1.0); }`;
-
-  const DEPTH_VS = `#version 300 es
-  layout(location=0) in vec3 aPosition;
-  uniform mat4 uLightMVP;
-  void main() { gl_Position = uLightMVP * vec4(aPosition, 1.0); }`;
-
-  const DEPTH_FS = `#version 300 es
-  precision highp float;
-  void main() {}`;
+  const { PHONG_VS, PHONG_FS, PICK_VS, PICK_FS, DEPTH_VS, DEPTH_FS } = global.AP3_SHADERS;
 
   // ---------------------------------------------------------------- 工具
 
@@ -169,22 +14,13 @@
       diffuse: mat.diffuse.slice(),
       specular: mat.specular.slice(),
       shininess: mat.shininess,
+      specularStrength: 1,
       useTexture: mat.useTexture,
       textureKind: mat.textureKind || 'none',
       useBump: mat.useBump,
       reflectivity: mat.reflectivity,
       alpha: mat.alpha
     };
-  }
-
-  function hexToRgb(hex) {
-    const n = parseInt(hex.slice(1), 16);
-    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-  }
-
-  function rgbToHex(rgb) {
-    const c = v => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
-    return '#' + c(rgb[0]) + c(rgb[1]) + c(rgb[2]);
   }
 
   function modelMatrix(obj) {
@@ -212,6 +48,7 @@
     useDiffuse: true,
     useSpecular: true,
     useBlinn: false,
+    compare: false,
     ambientIntensity: config.ambient.intensity,
     dirIntensity: config.lights.dir.intensity,
     pointIntensity: config.lights.point.intensity,
@@ -220,6 +57,11 @@
     objects: config.objects.map(o => ({ ...o, material: cloneMaterial(o.material) })),
     ground: { ...config.ground, position: [0, 0, 0], scale: [1, 1, 1], rotation: [0, 0, 0], material: cloneMaterial(config.ground.material) }
   };
+
+  const walls = config.courtyard.map(wall => ({
+    ...wall, geometry: "cube", rotation: [0, 0, 0], material: cloneMaterial(config.wallMaterial)
+  }));
+  const renderables = [state.ground, ...walls, ...state.objects];
 
   // 截图模式：通过 URL 参数固定开关与视角，供 README 对比图使用
   const params = new URLSearchParams(location.search);
@@ -231,6 +73,8 @@
     state.useSpecular = shot === 'specular' || shot === 'all';
   }
   if (params.get('blinn') === '1') state.useBlinn = true;
+  state.compare = params.get('compare') === '1';
+  if (params.has('shadow')) state.shadow.enabled = params.get('shadow') !== '0';
 
   // ---------------------------------------------------------------- 着色器程序
 
@@ -412,7 +256,8 @@
     const eye = [lightPos[0] * 8, lightPos[1] * 8, lightPos[2] * 8];
     const view = MV.lookAt(eye, [0, 0, 0], [0, 1, 0]);
     const s = state.shadow.orthoSize;
-    const proj = MV.ortho(-s, s, -s, s, state.shadow.near, state.shadow.far);
+    const near = state.shadow.near;
+    const proj = MV.ortho(-s, s, -s, s, near, Math.max(near + 0.1, state.shadow.far));
     return { eye, lightMVP: MV.mult(proj, view) };
   }
 
@@ -441,7 +286,6 @@
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(depth.prog);
     gl.uniformMatrix4fv(depth.uniforms.uLightMVP, false, lightMVP);
-    const renderables = [state.ground, ...state.objects];
     for (const obj of renderables) drawObject(depth, obj, null, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -454,6 +298,7 @@
     gl.uniform3fv(U.uDiffuse, m.diffuse);
     gl.uniform3fv(U.uSpecular, m.specular);
     gl.uniform1f(U.uShininess, m.shininess);
+    gl.uniform1f(U.uSpecularStrength, m.specularStrength);
     gl.uniform1f(U.uUseTexture, m.useTexture);
     gl.uniform1f(U.uUseBump, m.useBump);
     gl.uniform1f(U.uReflectivity, m.reflectivity);
@@ -470,13 +315,7 @@
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  function renderMain(view, proj, eye) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    WebGLUtils.resizeCanvasToDisplaySize(canvas);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(0.10, 0.12, 0.16, 1.0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
+  function renderMain(view, proj, eye, blinn) {
 
     gl.useProgram(phong.prog);
     const U = phong.uniforms;
@@ -495,7 +334,7 @@
     gl.uniform1f(U.uUseAmbient, state.useAmbient ? 1 : 0);
     gl.uniform1f(U.uUseDiffuse, state.useDiffuse ? 1 : 0);
     gl.uniform1f(U.uUseSpecular, state.useSpecular ? 1 : 0);
-    gl.uniform1f(U.uUseBlinn, state.useBlinn ? 1 : 0);
+    gl.uniform1f(U.uUseBlinn, blinn ? 1 : 0);
     gl.uniform1f(U.uAmbientIntensity, state.ambientIntensity);
 
     const { lightMVP } = lightMatrices();
@@ -511,7 +350,6 @@
     gl.uniform1i(U.uShadowMap, 2);
     gl.activeTexture(gl.TEXTURE0);
 
-    const renderables = [state.ground, ...state.objects];
     const opaque = [];
     const transparent = [];
     for (const obj of renderables) {
@@ -544,17 +382,31 @@
     gl.disable(gl.BLEND);
   }
 
+  function sceneProjection(width) {
+    const aspect = width / canvas.height;
+    const halfAngle = Math.tan(config.camera.fovy * Math.PI / 360);
+    const fovy = 360 / Math.PI * Math.atan(halfAngle / Math.min(aspect, 1));
+    return MV.perspective(fovy, aspect, config.camera.near, config.camera.far);
+  }
+
   function frame() {
     WebGLUtils.resizeCanvasToDisplaySize(canvas);
     const eye = eyePosition();
     const view = MV.lookAt(eye, config.camera.target, [0, 1, 0]);
-    const proj = MV.perspective(config.camera.fovy, canvas.width / canvas.height,
-      config.camera.near, config.camera.far);
+    gl.enable(gl.DEPTH_TEST);
+    if (state.shadow.enabled) renderShadowPass(lightMatrices().lightMVP);
 
-    if (state.shadow.enabled) {
-      renderShadowPass(lightMatrices().lightMVP);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.clearColor(0.10, 0.12, 0.16, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const left = state.compare ? Math.floor(canvas.width / 2) : canvas.width;
+    gl.viewport(0, 0, left, canvas.height);
+    renderMain(view, sceneProjection(left), eye, !state.compare && state.useBlinn);
+    if (state.compare) {
+      const right = canvas.width - left;
+      gl.viewport(left, 0, right, canvas.height);
+      renderMain(view, sceneProjection(right), eye, true);
     }
-    renderMain(view, proj, eye);
     requestAnimationFrame(frame);
   }
 
@@ -562,35 +414,39 @@
 
   function pickAt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const x = Math.floor(clientX - rect.left);
-    const y = Math.floor(rect.height - (clientY - rect.top));
+    const x = Math.floor((clientX - rect.left) * canvas.width / rect.width);
+    const y = canvas.height - 1 - Math.floor((clientY - rect.top) * canvas.height / rect.height);
+    if (x < 0 || x >= canvas.width || y < 0 || y >= canvas.height) return 0;
+    const split = Math.floor(canvas.width / 2);
+    const offset = state.compare && x >= split ? split : 0;
+    const width = !state.compare ? canvas.width : offset ? canvas.width - split : split;
 
     if (!pickFBO || pickFBO.width !== canvas.width || pickFBO.height !== canvas.height) {
       createPickFBO(canvas.width, canvas.height);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, pickFBO.fbo);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.viewport(offset, 0, width, canvas.height);
+    gl.disable(gl.DITHER);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
 
     const eye = eyePosition();
     const view = MV.lookAt(eye, config.camera.target, [0, 1, 0]);
-    const proj = MV.perspective(config.camera.fovy, canvas.width / canvas.height,
-      config.camera.near, config.camera.far);
+    const proj = sceneProjection(width);
 
     gl.useProgram(pick.prog);
     gl.uniformMatrix4fv(pick.uniforms.uView, false, view);
     gl.uniformMatrix4fv(pick.uniforms.uProjection, false, proj);
 
-    drawObject(pick, state.ground, view, proj, { pickColor: [0, 0, 0] });
-    for (const obj of state.objects) {
-      drawObject(pick, obj, view, proj, { pickColor: [obj.id / 255, 0, 0] });
+    for (const obj of renderables) {
+      drawObject(pick, obj, view, proj, { pickColor: [(obj.id || 0) / 255, 0, 0] });
     }
 
     const px = new Uint8Array(4);
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.enable(gl.DITHER);
     return px[0];
   }
 
@@ -611,124 +467,10 @@
 
   // ---------------------------------------------------------------- UI 面板
 
-  const $ = id => document.getElementById(id);
-
-  function selectedObject() {
-    return state.objects.find(o => o.id === state.selectedId) || null;
-  }
-
-  function bindRange(id, setter, fmt) {
-    const el = $(id);
-    el.addEventListener('input', () => {
-      setter(Number(el.value));
-      if (fmt) $(id + '-value').textContent = fmt(Number(el.value));
-    });
-  }
-
-  function initPanel() {
-    $('ambient-toggle').checked = state.useAmbient;
-    $('diffuse-toggle').checked = state.useDiffuse;
-    $('specular-toggle').checked = state.useSpecular;
-    $('blinn-toggle').checked = state.useBlinn;
-
-    $('ambient-toggle').addEventListener('change', e => { state.useAmbient = e.target.checked; });
-    $('diffuse-toggle').addEventListener('change', e => { state.useDiffuse = e.target.checked; });
-    $('specular-toggle').addEventListener('change', e => { state.useSpecular = e.target.checked; });
-    $('blinn-toggle').addEventListener('change', e => { state.useBlinn = e.target.checked; });
-
-    $('ambient-intensity').value = state.ambientIntensity;
-    $('ambient-intensity-value').textContent = state.ambientIntensity.toFixed(2);
-    bindRange('ambient-intensity', v => { state.ambientIntensity = v; }, v => v.toFixed(2));
-
-    $('dir-intensity').value = state.dirIntensity;
-    $('dir-intensity-value').textContent = state.dirIntensity.toFixed(2);
-    bindRange('dir-intensity', v => { state.dirIntensity = v; }, v => v.toFixed(2));
-
-    $('point-intensity').value = state.pointIntensity;
-    $('point-intensity-value').textContent = state.pointIntensity.toFixed(2);
-    bindRange('point-intensity', v => { state.pointIntensity = v; }, v => v.toFixed(2));
-
-    $('shadow-enable').checked = state.shadow.enabled;
-    $('shadow-enable').addEventListener('change', e => { state.shadow.enabled = e.target.checked; });
-
-    $('shadow-bias').value = state.shadow.bias;
-    $('shadow-bias-value').textContent = state.shadow.bias.toFixed(4);
-    bindRange('shadow-bias', v => { state.shadow.bias = v; }, v => v.toFixed(4));
-
-    $('shadow-size').value = state.shadow.orthoSize;
-    $('shadow-size-value').textContent = state.shadow.orthoSize.toFixed(1);
-    bindRange('shadow-size', v => { state.shadow.orthoSize = v; }, v => v.toFixed(1));
-
-    $('shadow-near').value = state.shadow.near;
-    $('shadow-near-value').textContent = state.shadow.near.toFixed(1);
-    bindRange('shadow-near', v => { state.shadow.near = v; }, v => v.toFixed(1));
-
-    $('shadow-far').value = state.shadow.far;
-    $('shadow-far-value').textContent = state.shadow.far.toFixed(1);
-    bindRange('shadow-far', v => { state.shadow.far = v; }, v => v.toFixed(1));
-
-    $('reset-camera').addEventListener('click', () => {
-      trackball.reset();
-      radius = config.camera.radius;
-    });
-
-    $('mat-ambient').addEventListener('input', e => {
-      const o = selectedObject(); if (o) o.material.ambient = hexToRgb(e.target.value);
-    });
-    $('mat-diffuse').addEventListener('input', e => {
-      const o = selectedObject(); if (o) o.material.diffuse = hexToRgb(e.target.value);
-    });
-    $('mat-specular').addEventListener('input', e => {
-      const o = selectedObject(); if (o) o.material.specular = hexToRgb(e.target.value);
-    });
-    $('mat-shininess').addEventListener('input', e => {
-      const o = selectedObject();
-      if (o) {
-        o.material.shininess = Number(e.target.value);
-        $('mat-shininess-value').textContent = e.target.value;
-      }
-    });
-    $('mat-reflectivity').addEventListener('input', e => {
-      const o = selectedObject();
-      if (o) {
-        o.material.reflectivity = Number(e.target.value);
-        $('mat-reflectivity-value').textContent = Number(e.target.value).toFixed(2);
-      }
-    });
-    $('mat-alpha').addEventListener('input', e => {
-      const o = selectedObject();
-      if (o) {
-        o.material.alpha = Number(e.target.value);
-        $('mat-alpha-value').textContent = Number(e.target.value).toFixed(2);
-      }
-    });
-  }
-
-  function refreshPanel() {
-    const o = selectedObject();
-    const box = $('material-panel');
-    if (!o) {
-      box.classList.add('disabled');
-      $('selected-name').textContent = '未选中（点击场景中的物体）';
-      return;
-    }
-    box.classList.remove('disabled');
-    $('selected-name').textContent = o.name;
-    $('mat-ambient').value = rgbToHex(o.material.ambient);
-    $('mat-diffuse').value = rgbToHex(o.material.diffuse);
-    $('mat-specular').value = rgbToHex(o.material.specular);
-    $('mat-shininess').value = o.material.shininess;
-    $('mat-shininess-value').textContent = o.material.shininess;
-    $('mat-reflectivity').value = o.material.reflectivity;
-    $('mat-reflectivity-value').textContent = o.material.reflectivity.toFixed(2);
-    $('mat-alpha').value = o.material.alpha;
-    $('mat-alpha-value').textContent = o.material.alpha.toFixed(2);
-    $('mat-reflectivity-row').style.display = o.material.reflectivity > 0 || o.geometry === 'sphere' ? '' : 'none';
-    $('mat-alpha-row').style.display = o.material.alpha < 0.99 ? '' : 'none';
-  }
-
-  initPanel();
-  refreshPanel();
+  const refreshPanel = global.initAP3Panel(state, () => {
+    trackball.reset();
+    radius = config.camera.radius;
+  });
   frame();
 
   // 暴露给自动化检查 / 截图脚本

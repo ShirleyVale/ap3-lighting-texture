@@ -11,7 +11,7 @@ $shots = @(
   @("specular", "03-specular-only.png", ""),
   @("all", "04-all-on.png", ""),
   @("all", "05-bump-comparison.png", ""),
-  @("all", "06-blinn-phong.png", "&blinn=1"),
+  @("all", "06-blinn-phong.png", "&compare=1"),
   @("all", "07-transparent-glass.png", "")
 )
 

@@ -37,9 +37,8 @@
   }
 
   class VirtualTrackball {
-    constructor(canvas, onTakeover) {
+    constructor(canvas) {
       this.canvas = canvas;
-      this.onTakeover = onTakeover;
       this.quaternion = [0, 0, 0, 1];
       this.dragging = false;
       this.previous = null;
@@ -51,7 +50,6 @@
       this.dragging = true;
       this.previous = mapToSphere(event.clientX, event.clientY, this.canvas.getBoundingClientRect());
       this.canvas.setPointerCapture?.(event.pointerId);
-      this.onTakeover();
     }
     move(event) {
       if (!this.dragging) return;
