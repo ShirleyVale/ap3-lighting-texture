@@ -73,7 +73,7 @@
     vec2 texel = 1.0 / vec2(textureSize(uShadowMap, 0));
     for (int x = -1; x <= 1; x++) {
       for (int y = -1; y <= 1; y++) {
-        float closest = texture(uShadowMap, proj.xy + vec2(x, y) * texel * 1.45).r;
+        float closest = texture(uShadowMap, proj.xy + vec2(x, y) * texel).r;
         shadow += proj.z - bias > closest ? 0.0 : 1.0;
       }
     }
@@ -83,7 +83,7 @@
   vec3 perturbNormal(vec3 N) {
     if (uUseBump < 0.5) return N;
     vec3 map = texture(uBumpMap, vTexCoord).rgb * 2.0 - 1.0;
-    map.xy *= 0.85;
+    map.xy *= 0.72;
     vec3 dx = dFdx(vWorldPos), dy = dFdy(vWorldPos);
     vec2 duvX = dFdx(vTexCoord), duvY = dFdy(vTexCoord);
     float det = duvX.x * duvY.y - duvX.y * duvY.x;
@@ -132,12 +132,10 @@
     float atten = 1.0 / (1.0 + 0.08 * dist * dist);
     vec3 pointContrib = shadeOneLight(Lp, uPointColor, uPointIntensity * atten, N, V, albedo, 1.0);
 
-    float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
-    vec3 envColor = textureLod(uEnvMap, reflect(-V, N), uAlpha < 0.99 ? 1.4 : 0.45).rgb;
+    vec3 envColor = texture(uEnvMap, reflect(-V, N)).rgb;
     vec3 lit = ambient + dirContrib + pointContrib;
-    vec3 color = mix(lit, envColor, uReflectivity) + uEmissive * (0.16 + 0.84 * rim);
-    color = 1.13 * color / (1.0 + 0.38 * color);
-    outColor = vec4(pow(max(color, 0.0), vec3(0.81)), uAlpha);
+    vec3 color = mix(lit, envColor, uReflectivity) + uEmissive;
+    outColor = vec4(color, uAlpha);
   }`;
 
   const PICK_VS = `#version 300 es
@@ -165,25 +163,5 @@
   precision highp float;
   void main() {}`;
 
-  const SKY_VS = `#version 300 es
-  out vec2 vScreen;
-  void main() {
-    vScreen = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
-    gl_Position = vec4(vScreen, 0.0, 1.0);
-  }`;
-
-  const SKY_FS = `#version 300 es
-  precision highp float;
-  in vec2 vScreen;
-  uniform samplerCube uSky;
-  uniform mat4 uView;
-  uniform vec2 uProjectionScale;
-  out vec4 outColor;
-  void main() {
-    vec3 ray = transpose(mat3(uView)) * vec3(vScreen / uProjectionScale, -1.0);
-    vec3 sky = texture(uSky, ray).rgb;
-    outColor = vec4(sky * vec3(0.77, 0.81, 0.89), 1.0);
-  }`;
-
-  global.AP3_SHADERS = { PHONG_VS, PHONG_FS, PICK_VS, PICK_FS, DEPTH_VS, DEPTH_FS, SKY_VS, SKY_FS };
+  global.AP3_SHADERS = { PHONG_VS, PHONG_FS, PICK_VS, PICK_FS, DEPTH_VS, DEPTH_FS };
 })(window);

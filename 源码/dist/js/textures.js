@@ -2,98 +2,145 @@
 (function (global) {
   'use strict';
 
-  function bitmap(size, draw) {
-    const canvas = document.createElement("canvas");
+  function makeWoodCanvas() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    const pixels = ctx.createImageData(size, size);
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = (y * size + x) * 4;
-        const [r, g, b] = draw(x, y, size);
-        pixels.data[i] = r;
-        pixels.data[i + 1] = g;
-        pixels.data[i + 2] = b;
-        pixels.data[i + 3] = 255;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#b98246';
+    ctx.fillRect(0, 0, size, size);
+
+    const planks = 4;
+    for (let p = 0; p < planks; p++) {
+      const y0 = p * size / planks;
+      ctx.fillStyle = p % 2 === 0 ? '#c08b4d' : '#a9743b';
+      ctx.fillRect(0, y0, size, size / planks);
+      ctx.strokeStyle = 'rgba(80, 45, 15, 0.35)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g < 6; g++) {
+        const gy = y0 + (g + 0.5) * size / planks / 6;
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        for (let x = 0; x <= size; x += 16) {
+          ctx.lineTo(x, gy + Math.sin(x * 0.08 + p) * 2);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#5e3a17';
+      ctx.fillRect(0, y0, size, 3);
+      ctx.fillStyle = '#4a2c10';
+      for (const nx of [24, size - 24]) {
+        ctx.beginPath();
+        ctx.arc(nx, y0 + size / planks / 2, 3.5, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
-    ctx.putImageData(pixels, 0, 0);
     return canvas;
   }
 
-  const fract = x => x - Math.floor(x);
-  const noise = (x, y) => fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453);
-  function smoothNoise(x, y) {
-    const ix = Math.floor(x), iy = Math.floor(y);
-    const u = fract(x), v = fract(y);
-    const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
-    return (noise(ix, iy) * (1 - a) + noise(ix + 1, iy) * a) * (1 - b)
-      + (noise(ix, iy + 1) * (1 - a) + noise(ix + 1, iy + 1) * a) * b;
-  }
-
-  function makeWoodCanvas() {
-    return bitmap(512, (x, y, size) => {
-      const u = x / size, v = y / size;
-      const slat = Math.floor(v * 5), seam = fract(v * 5);
-      const knot = Math.hypot((u - 0.35 - slat * 0.05) * 0.64, (seam - 0.49) * 0.21);
-      const grain = Math.sin(460 * v + 10 * smoothNoise(u * 3, v * 13) + 6 * Math.sin(18 * knot));
-      const boards = [8, -8, 2, -14, 5];
-      const bevel = seam < 0.018 ? -63 : seam < 0.040 ? 24 : seam > 0.982 ? -17 : 0;
-      const rivet = Math.hypot(Math.min(Math.abs(u - 0.09), Math.abs(u - 0.91)), (seam - 0.5) / 5);
-      if (rivet < 0.007) return [68, 54, 42];
-      const shade = grain * 10 + boards[slat] + bevel + 12 * (noise(x, y) - 0.5);
-      return [170 + shade, 111 + shade * 0.8, 65 + shade * 0.56];
-    });
-  }
-
   function makeCheckerCanvas() {
-    return bitmap(256, (x, y, size) => {
-      const row = Math.floor(y / (size / 2));
-      const u = fract(x / size + row * 0.5), v = fract(y / (size / 2));
-      const edge = Math.min(u, 1 - u, v * 0.5, (1 - v) * 0.5);
-      const mottling = 20 * (smoothNoise(x / 27, y / 27) - 0.5) + 14 * (noise(x, y) - 0.5);
-      const grout = edge < 0.009 ? -44 : edge < 0.017 ? 15 : 0;
-      const shade = (row ? -3 : 5) + mottling * Math.min(edge / 0.02, 1) + grout;
-      return [148 + shade, 143 + shade, 130 + shade];
-    });
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const cells = 4;
+    const cell = size / cells;
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#8d8d93' : '#76767d';
+        ctx.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+    ctx.strokeStyle = 'rgba(40,40,46,0.6)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i <= cells; i++) {
+      ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(size, i * cell); ctx.stroke();
+    }
+    return canvas;
   }
 
+  // 砖墙切线空间法线贴图：基色 (128,128,255) 对应法线 +z；灰缝处扰动 R/G
   function makeBrickNormalCanvas() {
-    function height(u, v) {
-      const row = Math.floor(v * 4);
-      const x = fract(u * 2 + row * 0.5), y = fract(v * 4);
-      const edge = Math.min(x, 1 - x, y / 2, (1 - y) / 2);
-      const ramp = Math.max(0, Math.min(1, (edge - 0.015) / 0.055));
-      return ramp * ramp * (3 - 2 * ramp);
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = 'rgb(128,128,255)';
+    ctx.fillRect(0, 0, size, size);
+
+    const rows = 4;
+    const rowH = size / rows;
+    const brickW = size / 2;
+    const mortar = 5;
+
+    for (let r = 0; r < rows; r++) {
+      const y0 = r * rowH;
+      const offset = r % 2 === 0 ? 0 : brickW / 2;
+      for (let c = -1; c < 3; c++) {
+        const x0 = c * brickW + offset;
+        // 砖面：轻微随机扰动法线
+        const gx = 128 + Math.round(Math.sin(r * 7 + c * 13) * 10);
+        const gy = 128 + Math.round(Math.cos(r * 5 + c * 11) * 10);
+        ctx.fillStyle = `rgb(${gx},${gy},255)`;
+        const left = x0 + mortar / 2;
+        const top = y0 + mortar / 2;
+        const width = brickW - mortar;
+        const height = rowH - mortar;
+        ctx.fillRect(left, top, width, height);
+        // 四条砖边分别朝向灰缝，增强受光侧与背光侧的区别。
+        ctx.fillStyle = 'rgb(82,128,246)';
+        ctx.fillRect(left, top + 3, 3, height - 6);
+        ctx.fillStyle = 'rgb(174,128,246)';
+        ctx.fillRect(left + width - 3, top + 3, 3, height - 6);
+        ctx.fillStyle = 'rgb(128,174,246)';
+        ctx.fillRect(left, top, width, 3);
+        ctx.fillStyle = 'rgb(128,82,246)';
+        ctx.fillRect(left, top + height - 3, width, 3);
+      }
+      // 水平灰缝
+      ctx.fillStyle = 'rgb(110,110,255)';
+      ctx.fillRect(0, y0, size, mortar);
     }
-    return bitmap(256, (x, y, size) => {
-      const dx = height((x + 1) / size, y / size) - height((x - 1) / size, y / size);
-      const dy = height(x / size, (y + 1) / size) - height(x / size, (y - 1) / size);
-      const z = Math.hypot(dx * 5, dy * 5, 1);
-      return [127.5 - 637.5 * dx / z, 127.5 + 637.5 * dy / z, 127.5 + 127.5 / z];
-    });
+    return canvas;
+  }
+
+  function makeFaceCanvas(panelColor, label) {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    const sky = ctx.createLinearGradient(0, 0, 0, size);
+    sky.addColorStop(0, '#6fb7f2');
+    sky.addColorStop(0.55, '#cfe7f7');
+    sky.addColorStop(0.56, '#9a917f');
+    sky.addColorStop(1, '#6f675a');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.fillStyle = panelColor;
+    ctx.fillRect(size * 0.18, size * 0.18, size * 0.64, size * 0.36);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(size * 0.18, size * 0.18, size * 0.64, size * 0.12);
+
+    ctx.fillStyle = 'rgba(20,20,20,0.55)';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText(label, 10, 30);
+    return canvas;
   }
 
   function makeEnvFaces() {
-    const faces = [
-      (u, v) => [1, -v, -u], (u, v) => [-1, -v, u],
-      (u, v) => [u, 1, v], (u, v) => [u, -1, -v],
-      (u, v) => [u, -v, 1], (u, v) => [-u, -v, -1]
+    return [
+      makeFaceCanvas('#d83a2e', '+X'),
+      makeFaceCanvas('#2ea84a', '-X'),
+      makeFaceCanvas('#f4f1e6', '+Y'),
+      makeFaceCanvas('#7a6a4a', '-Y'),
+      makeFaceCanvas('#e8c52e', '+Z'),
+      makeFaceCanvas('#3a6fd8', '-Z')
     ];
-    return faces.map(face => bitmap(256, (x, y, size) => {
-      const direction = face(2 * (x + 0.5) / size - 1, 2 * (y + 0.5) / size - 1);
-      const n = Math.hypot(...direction);
-      const [dx, dy, dz] = direction.map(value => value / n);
-      const sun = Math.max(0, -0.546 * dx + 0.645 * dy + 0.535 * dz);
-      const horizon = Math.exp(-Math.abs(dy) * 4.5);
-      const sky = Math.max(0, dy);
-      const cloud = Math.pow(smoothNoise(dx * 8, dz * 7 + dy * 8), 3) * Math.min(sky * 2.7, 1);
-      const glow = 48 * Math.pow(sun, 9) + 145 * Math.pow(sun, 175);
-      const low = Math.max(0, -dy);
-      return [42 + 121 * horizon + glow + 37 * cloud + 22 * low,
-        77 + 67 * horizon + glow * 0.64 + 37 * cloud - 19 * low,
-        117 + 22 * horizon + glow * 0.28 + 43 * cloud - 61 * low];
-    }));
   }
 
   global.AP3_TEXTURES = {

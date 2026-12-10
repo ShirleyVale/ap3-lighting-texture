@@ -27,48 +27,18 @@
       });
     }
 
-    const presets = {
-      all: [true, true, true], ambient: [true, false, false],
-      diffuse: [false, true, false], specular: [false, false, true]
-    };
-    const components = [
-      ["ambient-toggle", "useAmbient"], ["diffuse-toggle", "useDiffuse"], ["specular-toggle", "useSpecular"]
-    ];
-    const buttons = [...document.querySelectorAll("[data-preset]")];
-    function syncLighting() {
-      components.forEach(([id, key]) => { $(id).checked = state[key]; });
-      buttons.forEach(button => {
-        const values = presets[button.dataset.preset];
-        button.setAttribute("aria-pressed", components.every(([, key], i) => state[key] === values[i]));
-      });
-      $("view-model").textContent = state.useBlinn ? "Blinn–Phong" : "Phong";
-    }
-
     function initPanel() {
-      syncLighting();
+      $('ambient-toggle').checked = state.useAmbient;
+      $('diffuse-toggle').checked = state.useDiffuse;
+      $('specular-toggle').checked = state.useSpecular;
       $('blinn-toggle').checked = state.useBlinn;
       $('compare-toggle').checked = state.compare;
       $('stage').classList.toggle('compare', state.compare);
 
-      components.forEach(([id, key]) => $(id).addEventListener("change", e => {
-        state[key] = e.target.checked;
-        syncLighting();
-      }));
-      buttons.forEach(button => button.addEventListener("click", () => {
-        const values = presets[button.dataset.preset];
-        components.forEach(([, key], i) => { state[key] = values[i]; });
-        syncLighting();
-      }));
-      $("blinn-toggle").addEventListener("change", e => {
-        state.useBlinn = e.target.checked;
-        syncLighting();
-      });
-      const select = $("object-select");
-      state.objects.forEach(o => select.add(new Option(o.name, o.id)));
-      select.addEventListener("change", () => {
-        state.selectedId = Number(select.value) || null;
-        refreshPanel();
-      });
+      $('ambient-toggle').addEventListener('change', e => { state.useAmbient = e.target.checked; });
+      $('diffuse-toggle').addEventListener('change', e => { state.useDiffuse = e.target.checked; });
+      $('specular-toggle').addEventListener('change', e => { state.useSpecular = e.target.checked; });
+      $('blinn-toggle').addEventListener('change', e => { state.useBlinn = e.target.checked; });
 
       $('compare-toggle').addEventListener('change', e => {
         state.compare = e.target.checked;
@@ -147,10 +117,6 @@
     function refreshPanel() {
       const o = selectedObject();
       const box = $('material-panel');
-      $("object-select").value = o ? o.id : "";
-      $("material-controls").disabled = !o;
-      $("stage-selection").hidden = !o;
-      $("stage-selection").textContent = o ? o.name : "";
       if (!o) {
         box.classList.add('disabled');
         $('selected-name').textContent = '未选中（点击场景中的物体）';
@@ -170,7 +136,7 @@
       $('mat-alpha').value = o.material.alpha;
       $('mat-alpha-value').textContent = o.material.alpha.toFixed(2);
       $('mat-reflectivity-row').style.display = o.material.reflectivity > 0 || o.geometry === 'sphere' ? '' : 'none';
-      $('mat-alpha-row').style.display = o.castShadow === false ? '' : 'none';
+      $('mat-alpha-row').style.display = o.material.alpha < 0.99 ? '' : 'none';
     }
     initPanel();
     refreshPanel();

@@ -4,7 +4,7 @@
 
   // ---------------------------------------------------------------- 着色器
 
-  const { PHONG_VS, PHONG_FS, PICK_VS, PICK_FS, DEPTH_VS, DEPTH_FS, SKY_VS, SKY_FS } = global.AP3_SHADERS;
+  const { PHONG_VS, PHONG_FS, PICK_VS, PICK_FS, DEPTH_VS, DEPTH_FS } = global.AP3_SHADERS;
 
   // ---------------------------------------------------------------- 工具
 
@@ -59,8 +59,7 @@
   };
 
   const walls = config.courtyard.map(wall => ({
-    ...wall, geometry: wall.geometry || "box", rotation: [0, 0, 0],
-    material: cloneMaterial({ ...config.wallMaterial, diffuse: config.finishes[wall.finish] })
+    ...wall, geometry: "wall", rotation: [0, 0, 0], material: cloneMaterial(config.wallMaterial)
   }));
   const renderables = [state.ground, ...walls, ...state.objects];
 
@@ -93,14 +92,13 @@
   const phong = makeProgram(PHONG_VS, PHONG_FS);
   const pick = makeProgram(PICK_VS, PICK_FS);
   const depth = makeProgram(DEPTH_VS, DEPTH_FS);
-  const sky = makeProgram(SKY_VS, SKY_FS);
 
   // ---------------------------------------------------------------- 几何体 VAO
 
   const GEOM = {
     plane: AP3_GEOMETRY.plane(config.ground.size),
-    cube: AP3_GEOMETRY.cube(0.046),
-    box: AP3_GEOMETRY.cube(),
+    cube: AP3_GEOMETRY.cube(0.027),
+    wall: AP3_GEOMETRY.cube(),
     sphere: AP3_GEOMETRY.sphere(1, 24, 32),
     cylinder: AP3_GEOMETRY.cylinder(1, 1, 32)
   };
@@ -166,8 +164,7 @@
     for (let i = 0; i < 6; i++) {
       gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, faces[i]);
     }
-    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -239,17 +236,12 @@
   // ---------------------------------------------------------------- 相机
 
   const trackball = new VirtualTrackball(canvas);
-  const closeups = {
-    stone: { target: [-0.78, 0.37, 2.45], direction: [0.22, 0.44, 1], radius: 3.25 },
-    glass: { target: [-2.76, 0.72, -1.69], direction: [-0.36, 0.35, 1], radius: 3.35 }
-  };
-  const camera = { ...config.camera, ...closeups[params.get("focus")] };
-  let radius = camera.radius;
+  let radius = config.camera.radius;
 
   function eyePosition() {
-    const base = MV.normalize(camera.direction);
+    const base = MV.normalize([0, 0.30, 1]);
     const dir = trackball.apply(base);
-    const t = camera.target;
+    const t = config.camera.target;
     return [t[0] + dir[0] * radius, t[1] + dir[1] * radius, t[2] + dir[2] * radius];
   }
 
@@ -295,12 +287,7 @@
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(depth.prog);
     gl.uniformMatrix4fv(depth.uniforms.uLightMVP, false, lightMVP);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1.25, 1);
-    for (const obj of renderables) {
-      if (obj.castShadow !== false) drawObject(depth, obj, null, null);
-    }
-    gl.disable(gl.POLYGON_OFFSET_FILL);
+    for (const obj of renderables) drawObject(depth, obj, null, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
@@ -317,7 +304,7 @@
     gl.uniform1f(U.uUseBump, m.useBump);
     gl.uniform1f(U.uReflectivity, m.reflectivity);
     gl.uniform1f(U.uAlpha, m.alpha);
-    gl.uniform3fv(U.uEmissive, selected ? [0.54, 0.34, 0.09] : [0, 0, 0]);
+    gl.uniform3fv(U.uEmissive, selected ? [0.85, 0.72, 0.12] : [0, 0, 0]);
 
     gl.activeTexture(gl.TEXTURE0);
     const tex = textureFor(m.textureKind);
@@ -330,15 +317,6 @@
   }
 
   function renderMain(view, proj, eye, blinn) {
-    gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(sky.prog);
-    gl.uniformMatrix4fv(sky.uniforms.uView, false, view);
-    gl.uniform2f(sky.uniforms.uProjectionScale, proj[0], proj[5]);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, envCubemap);
-    gl.uniform1i(sky.uniforms.uSky, 1);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST);
 
     gl.useProgram(phong.prog);
     const U = phong.uniforms;
@@ -412,17 +390,12 @@
     return MV.perspective(fovy, aspect, config.camera.near, config.camera.far);
   }
 
-  let shadowKey = null;
   function frame() {
     WebGLUtils.resizeCanvasToDisplaySize(canvas);
     const eye = eyePosition();
-    const view = MV.lookAt(eye, camera.target, [0, 1, 0]);
+    const view = MV.lookAt(eye, config.camera.target, [0, 1, 0]);
     gl.enable(gl.DEPTH_TEST);
-    const key = [state.shadow.orthoSize, state.shadow.near, state.shadow.far].join(",");
-    if (state.shadow.enabled && key !== shadowKey) {
-      renderShadowPass(lightMatrices().lightMVP);
-      shadowKey = key;
-    }
+    if (state.shadow.enabled) renderShadowPass(lightMatrices().lightMVP);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.clearColor(0.10, 0.12, 0.16, 1.0);
@@ -460,7 +433,7 @@
     gl.enable(gl.DEPTH_TEST);
 
     const eye = eyePosition();
-    const view = MV.lookAt(eye, camera.target, [0, 1, 0]);
+    const view = MV.lookAt(eye, config.camera.target, [0, 1, 0]);
     const proj = sceneProjection(width);
 
     gl.useProgram(pick.prog);
@@ -497,10 +470,10 @@
 
   const refreshPanel = global.initAP3Panel(state, () => {
     trackball.reset();
-    radius = camera.radius;
+    radius = config.camera.radius;
   });
   frame();
 
   // 暴露给自动化检查 / 截图脚本
-  global.AP3 = { state, gl, config, camera };
+  global.AP3 = { state, gl, config };
 })(window);

@@ -7,60 +7,48 @@
       fovy: 45,
       near: 0.1,
       far: 60,
-      radius: 9.6,
-      direction: [0.17, 0.36, 1],
-      target: [0, 0.66, -0.15]
+      radius: 8.6,
+      target: [0, 0.55, 0]
     },
 
     ambient: {
-      intensity: 0.64
+      intensity: 0.55
     },
 
     lights: {
       // 方向光（阴影光源）
       dir: {
-        direction: [-4.4, 5.2, 3.3], // 指向场景的光线反方向：光从该位置照向原点
-        color: [1.0, 0.89, 0.72],
-        intensity: 1.12
+        direction: [-3.5, 6.0, 2.5], // 指向场景的光线反方向：光从该位置照向原点
+        color: [1.0, 1.0, 1.0],
+        intensity: 1.15
       },
       // 点光源（暖色调，无阴影）
       point: {
-        position: [2.8, 2.6, 0.8],
-        color: [0.66, 0.81, 1.0],
-        intensity: 0.93
+        position: [2.6, 2.4, -1.8],
+        color: [1.0, 0.82, 0.55],
+        intensity: 0.75
       }
     },
 
     shadow: {
       enabled: true,
       resolution: 2048,
-      bias: 0.0014,
+      bias: 0.0016,
       orthoSize: 6.2,
       near: 0.5,
       far: 18.0
     },
 
     courtyard: [
-      { position: [0, 0.43, -4.30], scale: [11, 0.86, 0.34], finish: "plaster" },
-      { position: [0, 0.90, -4.30], scale: [11.14, 0.12, 0.46], finish: "cap" },
-      { position: [-5.3, 0.40, -2.4], scale: [0.30, 0.8, 3.6], finish: "plaster" },
-      { position: [5.3, 0.40, -2.4], scale: [0.30, 0.8, 3.6], finish: "plaster" },
-      { position: [0, 2.95, -4.25], scale: [10.95, 0.20, 0.58], finish: "cap" },
-      ...[-5.28, -3.52, -1.76, 0, 1.76, 3.52, 5.28].map(x => ({
-        position: [x, 1.86, -4.26], scale: [0.22, 2.05, 0.27], finish: "plaster"
-      })),
-      { position: [-2.44, 0.11, 0.62], scale: [1.66, 0.22, 1.48], finish: "plinth" },
-      { position: [2.17, 0.15, 1.07], scale: [1.68, 0.30, 1.58], finish: "plinth" },
-      { position: [-0.78, 0.09, 2.50], scale: [2.02, 0.18, 0.96], finish: "plinth" },
-      { position: [-0.33, 0.12, -1.23], scale: [3.15, 0.24, 1.68], finish: "plinth" },
-      { position: [-2.95, 0.10, -2.10], scale: [1.43, 0.20, 1.43], finish: "plinth" },
-      { position: [-2.95, 0.225, -2.10], scale: [0.26, 0.05, 0.26], finish: "brass", geometry: "cylinder" }
+      { position: [0, 0.65, -4.4], scale: [9.6, 1.3, 0.28] },
+      { position: [0, 1.34, -4.4], scale: [9.8, 0.12, 0.40] },
+      { position: [-4.7, 0.44, -3.05], scale: [0.28, 0.88, 2.6] },
+      { position: [4.7, 0.44, -3.05], scale: [0.28, 0.88, 2.6] }
     ],
-    finishes: {
-      plaster: [0.58, 0.53, 0.44], cap: [0.36, 0.25, 0.15], plinth: [0.20, 0.26, 0.25], brass: [0.63, 0.37, 0.14]
-    },
     wallMaterial: {
-      ambient: [0.33, 0.33, 0.35], specular: [0.035, 0.035, 0.035],
+      ambient: [0.28, 0.27, 0.25],
+      diffuse: [0.39, 0.42, 0.46],
+      specular: [0.04, 0.04, 0.04],
       shininess: 12, useTexture: 0, useBump: 0, reflectivity: 0, alpha: 1
     },
 
@@ -68,9 +56,9 @@
     objects: [
       {
         id: 1,
-        name: '胡桃木箱',
+        name: '木纹木箱（位图纹理）',
         geometry: 'cube',
-        position: [-2.44, 0.72, 0.62],
+        position: [-2.5, 0.5, 0.9],
         scale: [1.0, 1.0, 1.0],
         rotation: [0, 24, 0],
         material: {
@@ -87,9 +75,9 @@
       },
       {
         id: 2,
-        name: '抛光金属球',
+        name: '反射球（立方体环境贴图）',
         geometry: 'sphere',
-        position: [2.17, 0.92, 1.07],
+        position: [2.3, 0.62, 1.1],
         scale: [0.62, 0.62, 0.62],
         rotation: [0, 0, 0],
         material: {
@@ -99,22 +87,22 @@
           shininess: 80,
           useTexture: 0,
           useBump: 0,
-          reflectivity: 0.92,
+          reflectivity: 0.88,
           alpha: 1.0
         }
       },
       {
         id: 3,
-        name: '陶土球',
+        name: '哑光红球',
         geometry: 'sphere',
-        position: [-0.94, 0.74, -1.12],
+        position: [-0.7, 0.5, -0.8],
         scale: [0.5, 0.5, 0.5],
         rotation: [0, 0, 0],
         material: {
           ambient: [0.30, 0.08, 0.06],
-          diffuse: [0.68, 0.21, 0.12],
-          specular: [0.35, 0.31, 0.26],
-          shininess: 36,
+          diffuse: [0.72, 0.20, 0.16],
+          specular: [0.3, 0.3, 0.3],
+          shininess: 24,
           useTexture: 0,
           useBump: 0,
           reflectivity: 0.0,
@@ -123,14 +111,14 @@
       },
       {
         id: 4,
-        name: '钴蓝陶瓷',
+        name: '蓝色立方体',
         geometry: 'cube',
-        position: [0.71, 0.65, -1.31],
+        position: [0.8, 0.5, -1.2],
         scale: [0.82, 0.82, 0.82],
         rotation: [0, -18, 0],
         material: {
           ambient: [0.08, 0.12, 0.28],
-          diffuse: [0.12, 0.26, 0.47],
+          diffuse: [0.19, 0.34, 0.70],
           specular: [0.35, 0.35, 0.4],
           shininess: 32,
           useTexture: 0,
@@ -141,14 +129,14 @@
       },
       {
         id: 5,
-        name: '青釉圆柱',
+        name: '绿色圆柱',
         geometry: 'cylinder',
-        position: [2.67, 0.72, -1.73],
-        scale: [0.47, 1.44, 0.47],
+        position: [2.4, 0.55, -0.6],
+        scale: [0.5, 1.1, 0.5],
         rotation: [0, 0, 0],
         material: {
           ambient: [0.06, 0.22, 0.10],
-          diffuse: [0.12, 0.36, 0.29],
+          diffuse: [0.17, 0.55, 0.30],
           specular: [0.3, 0.35, 0.3],
           shininess: 28,
           useTexture: 0,
@@ -159,11 +147,10 @@
       },
       {
         id: 6,
-        name: '烟蓝玻璃球',
-        castShadow: false,
+        name: '玻璃球（透明混合）',
         geometry: 'sphere',
-        position: [-2.95, 0.79, -2.10],
-        scale: [0.54, 0.54, 0.54],
+        position: [-1.9, 0.55, -1.7],
+        scale: [0.48, 0.48, 0.48],
         rotation: [0, 0, 0],
         material: {
           ambient: [0.10, 0.12, 0.14],
@@ -178,14 +165,14 @@
       },
       {
         id: 7,
-        name: '平滑石样',
+        name: '平滑小方块（凹凸对照）',
         geometry: 'cube',
-        position: [-1.26, 0.46, 2.50],
+        position: [-1.7, 0.28, 2.3],
         scale: [0.56, 0.56, 0.56],
         rotation: [0, 12, 0],
         material: {
           ambient: [0.22, 0.20, 0.18],
-          diffuse: [0.64, 0.53, 0.40],
+          diffuse: [0.62, 0.55, 0.45],
           specular: [0.2, 0.2, 0.2],
           shininess: 16,
           useTexture: 0,
@@ -196,14 +183,14 @@
       },
       {
         id: 8,
-        name: '砖纹石样',
+        name: '砖墙凹凸小方块（凹凸贴图）',
         geometry: 'cube',
-        position: [-0.30, 0.46, 2.50],
+        position: [-0.75, 0.28, 2.3],
         scale: [0.56, 0.56, 0.56],
         rotation: [0, 12, 0],
         material: {
           ambient: [0.22, 0.20, 0.18],
-          diffuse: [0.64, 0.53, 0.40],
+          diffuse: [0.62, 0.55, 0.45],
           specular: [0.2, 0.2, 0.2],
           shininess: 16,
           useTexture: 0,
@@ -220,7 +207,7 @@
       size: 14,
       material: {
         ambient: [0.28, 0.28, 0.30],
-        diffuse: [0.67, 0.65, 0.59],
+        diffuse: [0.45, 0.45, 0.48],
         specular: [0.1, 0.1, 0.12],
         shininess: 8,
         useTexture: 1,
