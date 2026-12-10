@@ -3,84 +3,106 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AP3 · 光照与纹理场景</title>
+  <title>暮光庭院 · AP3 光照与纹理</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="project">AP3 <span>／</span> 计算机图形学</span>
+      <h1>暮光庭院</h1>
+    </div>
+    <div class="header-actions">
+      <span class="render-label">WebGL 2.0</span>
+      <button id="reset-camera" class="secondary" type="button">重置视角</button>
+    </div>
+  </header>
+  <main id="layout">
   <div id="stage">
     <canvas id="gl-canvas" aria-label="可交互的光照与纹理场景"></canvas>
-    <div class="comparison-labels" aria-hidden="true"><span>Phong</span><span>Blinn–Phong</span></div>
+    <div class="view-toolbar"><span id="view-model">Phong</span><span id="stage-selection" hidden></span></div>
+    <div class="view-help">拖动旋转<span>·</span>滚轮缩放<span>·</span>点击选中</div>
+    <div class="comparison-labels" aria-hidden="true"><span><strong>Phong</strong></span><span><strong>Blinn–Phong</strong></span></div>
   </div>
 
   <aside id="panel">
-    <h1>AP3 · 光照与纹理</h1>
+    <div class="panel-header"><h2>实验控制台</h2></div>
+    <section class="presets" aria-label="光照预设">
+      <button type="button" data-preset="all">全光照</button>
+      <button type="button" data-preset="ambient">仅环境</button>
+      <button type="button" data-preset="diffuse">仅漫反射</button>
+      <button type="button" data-preset="specular">仅镜面</button>
+    </section>
 
-    <section>
-      <h2>Phong 三分量</h2>
+    <section class="inspector-card">
+      <h3>光照分量</h3>
       <label><input type="checkbox" id="ambient-toggle"> 环境光分量</label>
       <label><input type="checkbox" id="diffuse-toggle"> 漫反射分量</label>
       <label><input type="checkbox" id="specular-toggle"> 镜面反射分量</label>
-      <label><input type="checkbox" id="blinn-toggle"> Blinn–Phong 半程向量高光</label>
-      <label><input type="checkbox" id="compare-toggle"> 并排比较两种高光模型</label>
       <div class="row">
-        <span>环境光强度</span>
+        <label for="ambient-intensity">环境光强度</label>
         <input type="range" id="ambient-intensity" min="0" max="1" step="0.01">
         <span class="value" id="ambient-intensity-value"></span>
       </div>
     </section>
 
-    <section>
-      <h2>光源</h2>
+    <details class="inspector-card">
+      <summary>光源与高光模型</summary>
+      <label><input type="checkbox" id="blinn-toggle"> 使用 Blinn–Phong</label>
+      <label><input type="checkbox" id="compare-toggle"> 并排比较两种高光模型</label>
       <div class="row">
-        <span>方向光强度</span>
+        <label for="dir-intensity">方向光强度</label>
         <input type="range" id="dir-intensity" min="0" max="2" step="0.05">
         <span class="value" id="dir-intensity-value"></span>
       </div>
       <div class="row">
-        <span>点光源强度</span>
+        <label for="point-intensity">点光源强度</label>
         <input type="range" id="point-intensity" min="0" max="2" step="0.05">
         <span class="value" id="point-intensity-value"></span>
       </div>
-    </section>
+    </details>
 
-    <section>
-      <h2>阴影贴图</h2>
+    <details class="inspector-card">
+      <summary>阴影贴图</summary>
       <label><input type="checkbox" id="shadow-enable"> 启用阴影</label>
       <div class="row">
-        <span>阴影偏移 bias</span>
+        <label for="shadow-bias">阴影偏移 bias</label>
         <input type="range" id="shadow-bias" min="0" max="0.01" step="0.0002">
         <span class="value" id="shadow-bias-value"></span>
       </div>
       <div class="row">
-        <span>阴影正交范围</span>
+        <label for="shadow-size">阴影正交范围</label>
         <input type="range" id="shadow-size" min="2" max="10" step="0.1">
         <span class="value" id="shadow-size-value"></span>
       </div>
       <div class="row">
-        <span>阴影近裁剪面</span>
+        <label for="shadow-near">阴影近裁剪面</label>
         <input type="range" id="shadow-near" min="0.1" max="4.9" step="0.1">
         <span class="value" id="shadow-near-value"></span>
       </div>
       <div class="row">
-        <span>阴影远裁剪面</span>
+        <label for="shadow-far">阴影远裁剪面</label>
         <input type="range" id="shadow-far" min="5" max="30" step="0.5">
         <span class="value" id="shadow-far-value"></span>
       </div>
-    </section>
+    </details>
 
-    <section id="material-panel" class="disabled">
-      <h2>选中物体材质</h2>
-      <p id="selected-name">未选中（点击场景中的物体）</p>
+    <section id="material-panel" class="inspector-card disabled">
+      <h3>展品材质</h3>
+      <label class="sr-only" for="object-select">选择展品</label>
+      <select id="object-select"><option value="">选择展品</option></select>
+      <p id="selected-name" class="sr-only" aria-live="polite">未选中</p>
+      <fieldset id="material-controls" disabled>
       <div class="row">
-        <span>环境色</span>
+        <label for="mat-ambient">环境色</label>
         <input type="color" id="mat-ambient">
       </div>
       <div class="row">
-        <span>漫反射色</span>
+        <label for="mat-diffuse">漫反射色</label>
         <input type="color" id="mat-diffuse">
       </div>
       <div class="row">
-        <span>镜面色</span>
+        <label for="mat-specular">镜面色</label>
         <input type="color" id="mat-specular">
       </div>
       <div class="row">
@@ -89,27 +111,24 @@
         <span class="value" id="mat-specular-strength-value"></span>
       </div>
       <div class="row">
-        <span>高光指数</span>
+        <label for="mat-shininess">高光指数</label>
         <input type="range" id="mat-shininess" min="1" max="128" step="1">
         <span class="value" id="mat-shininess-value"></span>
       </div>
       <div class="row" id="mat-reflectivity-row">
-        <span>反射率</span>
+        <label for="mat-reflectivity">反射率</label>
         <input type="range" id="mat-reflectivity" min="0" max="1" step="0.01">
         <span class="value" id="mat-reflectivity-value"></span>
       </div>
       <div class="row" id="mat-alpha-row">
-        <span>不透明度</span>
+        <label for="mat-alpha">不透明度</label>
         <input type="range" id="mat-alpha" min="0.05" max="1" step="0.01">
         <span class="value" id="mat-alpha-value"></span>
       </div>
-    </section>
-
-    <section>
-      <button id="reset-camera">重置视角</button>
-      <p class="hint">鼠标拖拽旋转视角，滚轮缩放；单击物体拾取并调节其材质。</p>
+      </fieldset>
     </section>
   </aside>
+  </main>
 
   <script src="Common/MV.js"></script>
   <script src="Common/initShaders.js"></script>

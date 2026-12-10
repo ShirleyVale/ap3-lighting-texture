@@ -17,7 +17,7 @@
     return { positions, normals, uvs, indices };
   }
 
-  function cube() {
+  function cube(bevel = 0) {
     // 单位立方体，中心在原点；每个面独立法线与 0..1 UV
     const h = 0.5;
     const faces = [
@@ -35,6 +35,33 @@
       { n: [0, -1, 0], v: [[-h, -h, -h], [h, -h, -h], [h, -h, h], [-h, -h, h]] }
     ];
     const positions = [], normals = [], uvs = [], indices = [];
+    if (bevel > 0) {
+      const inset = h - bevel;
+      const steps = [0, bevel * 0.28, bevel, 1 - bevel, 1 - bevel * 0.28, 1];
+      for (const { v } of faces) {
+        const start = positions.length / 3;
+        for (const t of steps) {
+          for (const s of steps) {
+            const p = v[0].map((o, i) => o + (v[1][i] - o) * s + (v[3][i] - o) * t);
+            const core = p.map(n => Math.max(-inset, Math.min(inset, n)));
+            const delta = p.map((n, i) => n - core[i]);
+            const len = Math.hypot(...delta);
+            const n = delta.map(value => value / len);
+            positions.push(...core.map((value, i) => value + n[i] * bevel));
+            normals.push(...n);
+            uvs.push(s, t);
+          }
+        }
+        const stride = steps.length;
+        for (let y = 0; y < stride - 1; y++) {
+          for (let x = 0; x < stride - 1; x++) {
+            const i = start + y * stride + x;
+            indices.push(i, i + 1, i + stride + 1, i, i + stride + 1, i + stride);
+          }
+        }
+      }
+      return { positions, normals, uvs, indices };
+    }
     let base = 0;
     const faceUV = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (const f of faces) {
